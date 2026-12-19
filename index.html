@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mind Quest: 100 Levels</title>
+
+  <style>
+    :root {
+      --background: #17152b;
+      --card: #252343;
+      --purple: #8b5cf6;
+      --blue: #38bdf8;
+      --yellow: #facc15;
+      --white: #ffffff;
+      --muted: #c4c1df;
+      --correct: #4ade80;
+      --wrong: #fb7185;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 20px;
+      display: grid;
+      place-items: center;
+      color: var(--white);
+      font-family: Arial, sans-serif;
+      background:
+        radial-gradient(circle at top left, #38306d, transparent 40%),
+        var(--background);
+    }
+
+    .game {
+      width: min(100%, 600px);
+      padding: 30px;
+      border: 1px solid #ffffff22;
+      border-radius: 24px;
+      background: var(--card);
+      box-shadow: 0 20px 60px #0006;
+    }
+
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .progress-track {
+      height: 9px;
+      margin-top: 16px;
+      overflow: hidden;
+      border-radius: 10px;
+      background: #17152b;
+    }
+
+    .progress-bar {
+      width: 1%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--purple), var(--blue));
+      transition: width 0.3s;
+    }
+
+    h1 {
+      margin: 24px 0 8px;
+      color: var(--yellow);
+      font-size: clamp(30px, 8vw, 42px);
+    }
+
+    .subtitle, .question { color: var(--muted); line-height: 1.6; }
+
+    .puzzle {
+      margin: 24px 0;
+      padding: 22px;
+      border-radius: 16px;
+      background: #17152b;
+      color: var(--blue);
+      font-size: clamp(22px, 6vw, 32px);
+      font-weight: bold;
+      text-align: center;
+    }
+
+    .answers {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    button {
+      padding: 14px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--purple);
+      color: var(--white);
+      font-size: 17px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover { filter: brightness(1.15); }
+    button:disabled { cursor: default; opacity: 0.75; }
+
+    #message {
+      min-height: 28px;
+      margin-bottom: 0;
+      font-weight: bold;
+    }
+
+    .hint { color: var(--muted); font-size: 14px; }
+
+    @media (max-width: 480px) {
+      .game { padding: 22px; }
+      .answers { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="game">
+    <div class="top-row">
+      <span>🧠 MIND QUEST</span>
+      <span id="level">Level 1 of 100</span>
+    </div>
+
+    <div class="progress-track">
+      <div class="progress-bar" id="progress"></div>
+    </div>
+
+    <h1 id="title">Ready to think?</h1>
+    <p class="subtitle" id="instructions">Solve each puzzle to unlock the next level.</p>
+    <div class="puzzle" id="puzzle"></div>
+    <p class="question">Choose your answer:</p>
+    <div class="answers" id="answers"></div>
+    <p id="message" aria-live="polite"></p>
+    <p class="hint" id="hint"></p>
+  </main>
+
+  <script>
+    // These puzzle patterns repeat with changing numbers to create 100 levels.
+    const puzzleTypes = [
+      {
+        make: n => {
+          const a = n + 1;
+          return {
+            title: "Number Pattern",
+            text: `${a}, ${a * 2}, ${a * 4}, ${a * 8}, ?`,
+            answer: a * 16,
+            wrong: [a * 12, a * 14, a * 18],
+            hint: "Each number is multiplied by 2."
+          };
+        }
+      },
+      {
+        make: n => {
+          const a = n + 2;
+          return {
+            title: "Add the Next Number",
+            text: `${a}, ${a + 3}, ${a + 6}, ${a + 9}, ?`,
+            answer: a + 12,
+            wrong: [a + 10, a + 11, a + 15],
+            hint: "The same amount is added each time."
+          };
+        }
+      },
+      {
+        make: n => ({
+          title: "Quick Maths",
+          text: `What is ${n + 5} + ${n + 7}?`,
+          answer: 2 * n + 12,
+          wrong: [2 * n + 10, 2 * n + 11, 2 * n + 13],
+          hint: "Add the two numbers together."
+        })
+      },
+      {
+        make: n => {
+          const word = "MIND";
+          return {
+            title: "Word Puzzle",
+            text: `How many letters are in “${word}”?`,
+            answer: word.length,
+            wrong: [3, 5, 6],
+            hint: "Count the letters in the word."
+          };
+        }
+      },
+      {
+        make: n => ({
+          title: "Think Carefully",
+          text: `You have ${n + 2} apples and give away 1. How many do you have?`,
+          answer: n + 1,
+          wrong: [n + 2, n, n + 3],
+          hint: "Subtract the apple you gave away."
+        })
+      }
+    ];
+
+    let currentLevel = 1;
+    let currentPuzzle;
+
+    const levelLabel = document.querySelector("#level");
+    const progress = document.querySelector("#progress");
+    const title = document.querySelector("#title");
+    const instructions = document.querySelector("#instructions");
+    const puzzleBox = document.querySelector("#puzzle");
+    const answersBox = document.querySelector("#answers");
+    const message = document.querySelector("#message");
+    const hint = document.querySelector("#hint");
+
+    function showLevel() {
+      levelLabel.textContent = `Level ${currentLevel} of 100`;
+      progress.style.width = `${currentLevel}%`;
+      message.textContent = "";
+
+      if (currentLevel > 100) {
+        title.textContent = "You did it! 🎉";
+        instructions.textContent = "You completed all 100 levels. Amazing work!";
+        puzzleBox.textContent = "🏆";
+        answersBox.innerHTML = "";
+        hint.textContent = "";
+        levelLabel.textContent = "Game complete";
+        progress.style.width = "100%";
+        return;
+      }
+
+      const type = puzzleTypes[(currentLevel - 1) % puzzleTypes.length];
+      currentPuzzle = type.make(currentLevel - 1);
+
+      title.textContent = currentPuzzle.title;
+      instructions.textContent = "Solve this puzzle to unlock the next level.";
+      puzzleBox.textContent = currentPuzzle.text;
+      hint.textContent = `Hint: ${currentPuzzle.hint}`;
+
+      const options = [
+        currentPuzzle.answer,
+        ...currentPuzzle.wrong
+      ].sort(() => Math.random() - 0.5);
+
+      answersBox.innerHTML = "";
+      options.forEach(answer => {
+        const button = document.createElement("button");
+        button.textContent = answer;
+        button.addEventListener("click", () => checkAnswer(button, answer));
+        answersBox.appendChild(button);
+      });
+    }
+
+    function checkAnswer(button, answer) {
+      if (Number(answer) === Number(currentPuzzle.answer)) {
+        message.textContent = "Correct! Next level unlocked! 🎉";
+        message.style.color = "var(--correct)";
+        answersBox.querySelectorAll("button").forEach(b => b.disabled = true);
+
+        setTimeout(() => {
+          currentLevel++;
+          showLevel();
+        }, 900);
+      } else {
+        message.textContent = "Not quite. Try again! 💡";
+        message.style.color = "var(--wrong)";
+        button.disabled = true;
+      }
+    }
+
+    showLevel();
+  </script>
+</body>
+</html>
